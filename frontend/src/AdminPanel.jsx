@@ -67,6 +67,7 @@ const AdminPanel = () => {
               { 
                 leetcode_handle: cleanHandle,
                 total_solved: totalSolved,
+                previous_day_total_solved: totalSolved,
                 easy_solved: easySolved,
                 medium_solved: mediumSolved,
                 hard_solved: hardSolved,

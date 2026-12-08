@@ -52,19 +52,19 @@ const Leaderboard = () => {
           supabase.from('group_progress')
             .select('*')
             .order('date', { ascending: false })
-            .limit(21)
+            .limit(25)
         ]);
 
         if (!usersResponse.error && usersResponse.data && usersResponse.data.length > 0) {
           const supabaseActivities = activitiesResponse.data || [];
           const progressRows = progressResponse.data || [];
 
-          // 2. Map historical database progress by UTC date
+          // 2. Map historical database progress by YYYY-MM-DD date string
           const progressMap = {};
           progressRows.forEach(row => {
-            const dateObj = new Date(row.date);
-            const dateStr = dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-            progressMap[dateStr] = row.problems_solved;
+            if (row.date) {
+              progressMap[String(row.date).slice(0, 10)] = row.problems_solved || 0;
+            }
           });
 
           // 3. Calculate TODAY's live progress from user differences
@@ -74,17 +74,20 @@ const Leaderboard = () => {
             return sum + (current > previous ? current - previous : 0);
           }, 0);
 
-          // 4. Build 21-day array for graph and table (including today's live count on the latest day)
+          // 4. Build 21-day array in IST (matching midnight IST cron schedule)
+          const istOffsetMs = 5.5 * 60 * 60 * 1000;
+          const nowIst = new Date(now.getTime() + istOffsetMs);
           const processedGraphData = [];
           const daysToLookBack = 21;
           for (let i = daysToLookBack - 1; i >= 0; i--) {
-            const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i));
+            const d = new Date(Date.UTC(nowIst.getUTCFullYear(), nowIst.getUTCMonth(), nowIst.getUTCDate() - i));
+            const isoDate = d.toISOString().slice(0, 10);
             const dateStr = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
             
-            // If i === 0 (today), use live progress if midnight snapshot hasn't occurred yet
+            // If i === 0 (today in IST), use live diff (falling back to DB row if already snapshotted)
             const solved = (i === 0) 
-              ? (todayGroupProgress || progressMap[dateStr] || 0) 
-              : (progressMap[dateStr] || 0);
+              ? (todayGroupProgress || progressMap[isoDate] || 0) 
+              : (progressMap[isoDate] || 0);
 
             processedGraphData.push({ date: dateStr, solved });
           }
